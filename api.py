@@ -1,97 +1,94 @@
-
-from flask import Flask,request, Response,jsonify
-import subprocess
 from datetime import datetime
 import json
-import traceback
 import os
 import shutil
-from src.data import main  # Replace with your inference function 
+import sys
+import traceback
+
+from flask import Flask, Response, jsonify, request
+
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+SRC_DIR = os.path.join(ROOT_DIR, "src")
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+
+from precompute_molecular_features import InvalidSMILESError
+from predictor import ConflictingInferenceNSCSMILESError
+from src.data import UPLOAD_FOLDER, run_cancercombo_inference, validate_req_id
+
 app = Flask(__name__)
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-UPLOAD_FOLDER = 'src/data/input'  # Folder where files will be uploaded
-@app.route('/score', methods=['POST'])
+
+def _cleanup_request_artifacts(req_id: str) -> None:
+    """Remove staged request JSON and any request-prefixed artifacts."""
+    if not req_id or not os.path.isdir(UPLOAD_FOLDER):
+        return
+    json_name = f"{req_id}-input.json"
+    prefix = f"{req_id}_"
+    for entry in os.listdir(UPLOAD_FOLDER):
+        if entry == json_name or entry.startswith(prefix):
+            target = os.path.join(UPLOAD_FOLDER, entry)
+            if os.path.isfile(target):
+                os.remove(target)
+            elif os.path.isdir(target):
+                shutil.rmtree(target)
+
+
+@app.route("/score", methods=["POST"])
 def score() -> Response:
-    reqId=None
-
+    clean_req_id = ""
     try:
+        form_data = dict(request.form)
+        if not form_data and request.is_json:
+            json_body = request.get_json(silent=True)
+            if isinstance(json_body, dict):
+                form_data = dict(json_body)
 
-        ## If your inputs are not files
+        clean_req_id = validate_req_id(form_data.get("reqId"))
 
-        data = request.form
-
-        required_fields=['reqId','field1', 'field2', 'field3']  # Do not remove reqId and replace with your actual request body names
-
-        missing_fields = [field for field in required_fields if field not in request.form]
+        required_fields = ("reqId", "nsc_a", "nsc_b", "cell_line")
+        missing_fields = [
+            field
+            for field in required_fields
+            if field not in form_data or not str(form_data.get(field, "")).strip()
+        ]
         if missing_fields:
-            raise ValueError(f"Missing fields in form data: {', '.join(missing_fields)}")
-        
-        reqId = request.form.get('reqId')
-        
-        with open(f"src/data/input/{reqId}-input.json", "w") as f:
-            json.dump(data, f)
+            raise ValueError(f"Missing required fields in form data: {', '.join(missing_fields)}")
 
-        ## If your inputs also includes files, you can use the below code
+        staged_input_path = os.path.join(UPLOAD_FOLDER, f"{clean_req_id}-input.json")
+        with open(staged_input_path, "w", encoding="utf-8") as f:
+            json.dump(form_data, f)
 
-        data = request.files
-        if 'reqId' not in request.form:
-            raise ValueError ("Missing reqId in form data")
+        result = run_cancercombo_inference(req_id=clean_req_id, input_dir=UPLOAD_FOLDER)
 
-        reqId = request.form.get('reqId')
+        response_body = {"message": "Inference completed successfully"}
+        response_body.update(result)
+        return jsonify(response_body), 200
 
-        values=['file1', 'file2', 'file3']  # Replace with your actual file names
-        for value in values:
-            if value not in data:
-                raise ValueError (f"Missing {value} in form data")
-        
-        # Create a json object to store file names to access the files for inference
-        json_data = {}
-        file_paths = []
-        for value in values:
-            file = request.files[value]
-            if file: 
-                json_data[value] = reqId+'_'+file.filename
-                file_path = os.path.join(UPLOAD_FOLDER, reqId+'_'+file.filename)
-                file_paths.append(file_path)
-                file.save(file_path)
-            else:
-                raise ValueError (f"Missing {value} in form data")
-            
-        with open(f"src/data/input/{reqId}_input.json", "w") as f:
-            json.dump(json_data, f)
-
-        result=main() 
-
-        return jsonify({"message": "Inference completed successfully", "output": result}), 200
-
-    except ValueError as e:
+    except (ValueError, KeyError, InvalidSMILESError, ConflictingInferenceNSCSMILESError) as exc:
         traceback.print_exc()
-        return jsonify({"message":"Inference failed","error": f"{e}"}), 500
-    
+        return jsonify({"message": "Inference failed", "error": str(exc)}), 400
+    except (FileNotFoundError, RuntimeError) as exc:
+        traceback.print_exc()
+        return jsonify({"message": "Inference failed", "error": str(exc)}), 500
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"message": "Inference failed", "error": str(exc)}), 500
     finally:
-        if len(os.listdir(UPLOAD_FOLDER)) > 0:
-            for file in os.listdir(UPLOAD_FOLDER):
-                if os.path.isfile(os.path.join(UPLOAD_FOLDER, file)):
-                    if file.startswith(reqId+'_'):
-                        file_path = os.path.join(UPLOAD_FOLDER, file)
-                        if os.path.exists(file_path):
-                            os.remove(file_path)
-                else:
-                    if file.startswith(reqId+'_'):
-                        dir_path = os.path.join(UPLOAD_FOLDER, file)
-                        if os.path.exists(dir_path):
-                            shutil.rmtree(dir_path)
-                            
+        if clean_req_id:
+            _cleanup_request_artifacts(clean_req_id)
 
-@app.route('/health/<sample>', methods=['GET'])
-def samplescore(sample) -> Response:
- 
+
+@app.route("/health/<sample>", methods=["GET", "POST"])
+def samplescore(sample: str) -> Response:
     if sample == "hi":
-        date=datetime.now().strftime("%H:%M:%S")
-        return f"Hello {date}"
-    else:
-        return jsonify({'error':"Unauthorized access"})
+        date = datetime.now().strftime("%H:%M:%S")
+        return Response(f"Hello {date}", status=200, mimetype="text/plain")
+    return jsonify({"error": "Unauthorized access"}), 401
 
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000,debug=True)
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "5000"))
+    debug = os.environ.get("FLASK_DEBUG", "0") == "1"
+    app.run(host="0.0.0.0", port=port, debug=debug)

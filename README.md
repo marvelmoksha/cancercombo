@@ -1,95 +1,78 @@
-# ML/DL Inference as a Dockerized REST API
-### Instruction to follow
+# CancerCombo Inference REST API (Scenario 1)
 
-* Install Docker engine.
-* Add the files/folders required only for inference in src directory
+Flask REST inference service for CancerCombo (`Scenario 1: combination split`), adapted from `drugparadigm/sample-project` without Docker.
 
-* Use request.form to access inputs from the request
-* Make sure request.form has reqId
-* Save or Dump inputs in src/data/input with filename as {reqId}-input.json
-* If the request body are files then dump those files in src/data/input with reqId as prefix along with filebane
-* If you need to access the input files(i.e. in the code file) then retrieve them from src/data/input
-* To access other inputs in main function, get reqId using:
-```
-reqId=request.form.get('reqId')
-```
-then access via {reqId}-input.json
+## Directory Layout
 
+- `api.py` — Flask service exposing `GET`/`POST /health/hi` and `POST /score`
+- `requirements.txt` — Pip inference dependencies (`rdkit==2025.9.4` pinned)
+- `environment.yaml` — Conda environment definition (`cancercombo-inference`, Python `3.13`)
+- `src/data.py` — Scenario 1 inference entrypoint (`run_cancercombo_inference` / `main`)
+- `src/checkpoints/scenario1/` — Scenario 1 checkpoint (`cancercombo_best.ckpt`), TRAIN-only scaler (`descriptor_scaler_s1.npz`), and `preprocessing_config.json`
+- `src/assets/` — Static inference lookup tables outside `src/data/` (`NCI-60_landmark_gex.csv`, `nci60_landmark_genes_976.txt`, `drug_target_embeddings_2048.xlsx`, `drug_pathway_embeddings.xlsx`, `nsc_doses.json`)
+- `src/data/input/` — Ephemeral request staging directory (`{reqId}-input.json`, safe for Docker volume mounts/cleanup)
 
-* Add the model checkpoints in src/checkpoints dir
-* Make sure your checkpoints are saved as torch.save(model.state_dict())
-* If the code downloads any pre-trained models, please let us know.
+## Environment Setup
 
-
-* Generate a yaml file with your conda environment from dgx with the command:
-```
-conda env export > environment.yaml
-```
-* Make sure the yaml file contains packages required only for inference
-
-* Add the packages that are hard to install with the installation commands in additional-softwares.sh
-
-* Rename the filenames and environment names in Dockerfile.
-
-* Rename the function(main) in api.py with your main inference function.
-
-
-* Raise all the possible Exceptions and catch them in api.py
-* Raise the Exceptions so the users should be able to understand the error and rectify it 
-
-* Make sure to rename the files/folders in api.py whereever required.
-* Do not have any nested json as output
-* Run api.py with the above changes:
-```
-gunicorn api:app -b 0.0.0.0:5000 --workers=1 --threads=5  --access-logfile -
+Using Conda (`environment.yaml`):
+```bash
+conda env create -f environment.yaml
+conda activate cancercombo-inference
 ```
 
-* If there are no errors then create a docker image with the command:
-```
-    docker build -t <image-name> .
-```
-* Run the image with:
-```
-    docker run -p 5000:5000 <image-name> (If your PC has no GPU)
-
-    docker run --gpus all -p 5000:5000 <image-name> (If your PC has GPU)
+Or using `pip` (`requirements.txt` on Python 3.13):
+```bash
+pip install -r requirements.txt
 ```
 
-#### Test the /hi endpoint
-* Use Python’s requests library to send an HTTP POST (with an empty JSON body) to your service and print the result:
+## Running the API
+
+Linux / DGX:
+```bash
+gunicorn api:app -b 0.0.0.0:5000 --workers=1 --threads=5 --access-logfile -
 ```
-import requests
-from requests.structures import CaseInsensitiveDict
 
-url = "http://localhost:5000/health/hi"
-
-headers = CaseInsensitiveDict()
-headers["Accept"] = "application/json"
-headers["Content-Type"] = "application/json"
-headers["Content-Length"] = "0"
-
-
-resp = requests.post(url, headers=headers)
-print(resp)
-# Print status, headers and pretty-printed JSON body
-print("Status code:", resp.status_code)
-print("Headers:", resp.headers)
-print("Body:",resp.text)
-#print(json.dumps(resp.json(), indent=2)) #uncomment if it is a json response
+Local Python:
+```bash
+python api.py
 ```
-#### Test the /score endpoint
-```
+
+## Endpoints
+
+### `GET` or `POST /health/hi`
+```python
 import requests
 
-url = "http://0.0.0.0:5000/score"  
+resp = requests.get("http://localhost:5000/health/hi")
+print(resp.status_code, resp.text)
+```
+
+### `POST /score`
+Required form fields:
+- `reqId`: unique request identifier
+- `nsc_a`: Drug A NSC ID (e.g. `"740"`)
+- `nsc_b`: Drug B NSC ID (e.g. `"750"`)
+- `cell_line`: NCI-60 cell line identifier (e.g. `"A549"`, `"MCF7"`, `"786-0"`)
+
+Optional form fields (defaults automatically to each NSC's modal experimental `uM` dose schedule from `src/assets/nsc_doses.json`, or `[0.0, 0.1, 1.0, 10.0]` / `[0.0, 0.2, 2.0, 20.0]` `uM` fallback if absent):
+- `doses_a`: custom 1D concentrations for Drug A
+- `doses_b`: custom 1D concentrations for Drug B
+- `doses_unit`: `"uM"` or `"M"` (defaults to `"uM"` when omitted; required if custom `doses_a`/`doses_b` are provided)
+- `device`: `"cpu"`, `"cuda"`, or `"auto"`
+
+```python
+import requests
+
+url = "http://localhost:5000/score"
 data = {
-    <Please provide the required input format for the API request body.Include reqId.>
+    "reqId": "req-001",
+    "nsc_a": "740",
+    "nsc_b": "750",
+    "cell_line": "A549",
 }
-
-# Send as multipart/form-data
-response = requests.post(url, data=data)
-
-print(response.text)
-
+resp = requests.post(url, data=data)
+print(resp.status_code)
+print(resp.json())
 ```
- 
+
+The JSON response is flat (no nested JSON objects) and returns `message`, `reqId`, `nsc_a`, `nsc_b`, `drug_a_name`, `drug_b_name`, `drug_a_smiles`, `drug_b_smiles`, `cell_line`, `doses_unit`, `doses_a`, `doses_b`, and `predicted_dose_response_matrix` (`4×4` grid).

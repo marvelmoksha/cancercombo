@@ -1,14 +1,20 @@
-# Replace with your dgx environment
-# Include only packages that are necessary for inference
-
-name: env-name
+name: cancercombo-inference
 channels:
   - conda-forge
   - defaults
 dependencies:
-  - python=3.9
-  - numpy=1.24.2
-  - pandas=1.5.3
+  - python=3.13
   - pip
   - pip:
-      - tqdm
+      - torch
+      - rdkit==2025.9.4
+      - numpy
+      - pandas
+      - scipy
+      - openpyxl
+      - pyyaml
+      - threadpoolctl
+      - flask
+      - werkzeug
+      - gunicorn; platform_system != "Windows"
+      - waitress; platform_system == "Windows"

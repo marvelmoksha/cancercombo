@@ -1,0 +1,19 @@
+# Core Deep Learning
+torch
+
+# Cheminformatics (pinned to match descriptor_schema.py)
+rdkit==2025.9.4
+
+# Scientific Computing & Data Lookup
+numpy
+pandas
+scipy
+openpyxl
+pyyaml
+threadpoolctl
+
+# REST API Serving
+flask
+werkzeug
+gunicorn; platform_system != "Windows"
+waitress; platform_system == "Windows"
