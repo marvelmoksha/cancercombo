@@ -47,9 +47,9 @@ The benchmark used 251,682 dose-response matrices from a filtered [NCI ALMANAC](
 
 | Held out during training | RMSE ↓ | MAE ↓ | R² ↑ |
 | --- | ---: | ---: | ---: |
-| Drug pairs | 7.83 | 4.66 | 0.904 |
-| Cell lines | 13.50 | 8.19 | 0.743 |
-| At least one drug in each test pair | 18.62 | 11.06 | 0.416 |
+| Drug pairs | 7.82 | 4.66 | 0.904 |
+| Cell lines | 13.49 | 8.19 | 0.743 |
+| At least one drug in each test pair | 18.61 | 11.06 | 0.416 |
 
 Root mean squared error (RMSE) and mean absolute error (MAE) are expressed in percentage points of the normalized response. Lower errors and higher R² indicate better agreement with measured responses. Predictions were most accurate for new pairings of familiar drugs and least accurate when a drug was unfamiliar.
 
