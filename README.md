@@ -61,7 +61,7 @@ To interpret an interior cell, compare it with the first entry in its row and th
 
 ## Model Performance
 
-In Scenario 1 (S1), all four models were evaluated on 50,545 dose-response matrices from 865 drug pairs held out during training. Both drugs in each pair appeared in training with other partners.
+In New Drug combinations, all four models were evaluated on 50,545 dose-response matrices from 865 drug pairs held out during training. Both drugs in each pair appeared in training with other partners.
 
 | Model | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
 | --- | ---: | ---: | ---: |
