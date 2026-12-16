@@ -43,15 +43,13 @@ To interpret an interior cell, compare it with the first entry in its row and th
 
 ## Model Performance
 
-The benchmark used 251,682 dose-response matrices from a filtered [NCI ALMANAC](https://pubmed.ncbi.nlm.nih.gov/28446463/) dataset covering 95 drugs, 4,328 pairs and 60 cancer cell lines.
+CancerCombo was evaluated on 50,545 dose-response matrices from 865 drug pairs held out during training. Both drugs in each pair appeared in training with other partners.
 
-| Held out during training | RMSE ↓ | MAE ↓ | R² ↑ |
+| Test set | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
 | --- | ---: | ---: | ---: |
-| Drug pairs | 7.82 | 4.66 | 0.904 |
-| Cell lines | 13.49 | 8.19 | 0.743 |
-| At least one drug in each test pair | 18.61 | 11.06 | 0.416 |
+| Drug pairs (S1) | 7.8296 | 0.9508 | 0.7847 |
 
-Root mean squared error (RMSE) and mean absolute error (MAE) are expressed in percentage points of the normalized response. Lower errors and higher R² indicate better agreement with measured responses. Predictions were most accurate for new pairings of familiar drugs and least accurate when a drug was unfamiliar.
+RMSE measures prediction error in percentage points of the normalized response. Pearson r measures linear association, while Spearman ρ measures agreement in rank order.
 
 ## Intended Use
 
