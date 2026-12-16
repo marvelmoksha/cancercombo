@@ -22,6 +22,25 @@ Select two distinct drugs by their NSC identifiers and choose a supported cell l
 | Drug B | Second compound’s NSC ID | `673596` |
 | Cell line | Cell-line identifier | `MCF7` |
 
+## Output Format
+
+A successful `POST /score` request returns a JSON object. The main result is `predicted_dose_response_matrix`, a **4 × 4 dose-response matrix** when each drug has four concentrations.
+
+| Field | Description |
+| --- | --- |
+| `message`, `reqId` | Inference status and request identifier |
+| `nsc_a`, `nsc_b` | NSC IDs for Drugs A and B |
+| `drug_a_name`, `drug_b_name` | Compound names |
+| `drug_a_smiles`, `drug_b_smiles` | Molecular structures in SMILES notation |
+| `cell_line` | Selected cancer cell line |
+| `doses_a`, `doses_b` | Concentrations for Drug A (rows) and Drug B (columns) |
+| `doses_unit` | Concentration unit for both drugs, either `uM` (micromolar) or `M` (molar) |
+| `predicted_dose_response_matrix` | Nested arrays of normalized cellular responses, expressed as percentages of the untreated control |
+
+For example, `predicted_dose_response_matrix[1][2]` gives the response at the second concentration of Drug A and the third concentration of Drug B.
+
+If inference fails, the API returns `message` and `error` fields describing the failure.
+
 ## Inference Instructions
 
 1. Enter the two NSC IDs and check that each matches the intended compound.
