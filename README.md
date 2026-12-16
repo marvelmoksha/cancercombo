@@ -61,14 +61,17 @@ To interpret an interior cell, compare it with the first entry in its row and th
 
 ## Model Performance
 
-In New Drug combinations, all four models were evaluated on 50,545 dose-response matrices from 865 drug pairs held out during training. Both drugs in each pair appeared in training with other partners.
+**New drug combinations** are pairs of drugs that appeared in training with other partners but never together.
+
+We compared five models on 50,545 dose-response matrices from 865 held-out drug pairs.
 
 | Model | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
 | --- | ---: | ---: | ---: |
 | CancerCombo | **7.8296** | **0.9508** | 0.7847 |
-| comboFM V2 | 8.5135 | 0.9414 | **0.7995** |
+| comboFM | 8.5135 | 0.9414 | **0.7995** |
 | comboLTR | 10.4938 | 0.9097 | 0.7486 |
-| comboKR 2.0 | 11.0119 | 0.9028 | 0.7255 |
+| comboKR | 11.0119 | 0.9028 | 0.7255 |
+| DeepSynBa | 14.5632 | 0.8169 | 0.7075 |
 
 Bold values indicate the best result for each metric.
 
