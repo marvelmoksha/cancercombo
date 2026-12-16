@@ -5,8 +5,8 @@ import torch.nn.functional as F
 from config import ModelConfig
 from typing import Tuple
 
-class DeepSynBaBlock(nn.Module):
-    """DeepSynBa MLP Block with Linear, LayerNorm, ReLU, and Dropout."""
+class CancerComboBlock(nn.Module):
+    """CancerCombo MLP Block with Linear, LayerNorm, ReLU, and Dropout."""
     def __init__(self, in_channels: int, out_channels: int, dropout: float = 0.2):
         super().__init__()
         self.block = nn.Sequential(
@@ -20,17 +20,17 @@ class DeepSynBaBlock(nn.Module):
         return self.block(x)
 
 
-class DeepSynBaPredictionHead(nn.Module):
-    """DeepSynBa-inspired 3-block progressively shrinking MLP Prediction Head for biophysical parameters."""
+class CancerComboPredictionHead(nn.Module):
+    """CancerCombo 3-block progressively shrinking MLP Prediction Head for biophysical parameters."""
     def __init__(self, in_channels: int = 512, emb_size: int = 256, dropout: float = 0.2):
         super().__init__()
         emb_size = int(emb_size)
         if emb_size < 4 or emb_size % 4 != 0:
             raise ValueError(f"emb_size must be >= 4 and divisible by 4, got {emb_size}")
         layers = [
-            DeepSynBaBlock(in_channels, emb_size, dropout=dropout),
-            DeepSynBaBlock(emb_size, emb_size // 2, dropout=dropout),
-            DeepSynBaBlock(emb_size // 2, emb_size // 4, dropout=dropout),
+            CancerComboBlock(in_channels, emb_size, dropout=dropout),
+            CancerComboBlock(emb_size, emb_size // 2, dropout=dropout),
+            CancerComboBlock(emb_size // 2, emb_size // 4, dropout=dropout),
             nn.Linear(emb_size // 4, 1)
         ]
         self.prediction_head = nn.Sequential(*layers)
@@ -46,7 +46,7 @@ class DeepSynBaPredictionHead(nn.Module):
 
 
 class CancerComboPredictionHeads(nn.Module):
-    """DeepSynBa-style parameter prediction heads for Bivariate Hill parameters."""
+    """CancerCombo parameter prediction heads for Bivariate Hill parameters."""
     
     def __init__(self, config: ModelConfig):
         super().__init__()
@@ -99,15 +99,15 @@ class CancerComboPredictionHeads(nn.Module):
         if float(config.alpha_min) >= float(config.alpha_max):
             raise ValueError(f"alpha_min must be strictly less than alpha_max; got alpha_min={config.alpha_min}, alpha_max={config.alpha_max}")
 
-        # 8 DeepSynBa-style Prediction Heads for Bivariate Hill parameters
-        self.head_e1 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_e2 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_e3 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_log_c1 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_log_c2 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_h1 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_h2 = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
-        self.head_alpha = DeepSynBaPredictionHead(in_channels, emb_size, dropout)
+        # 8 CancerCombo Prediction Heads for Bivariate Hill parameters
+        self.head_e1 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_e2 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_e3 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_log_c1 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_log_c2 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_h1 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_h2 = CancerComboPredictionHead(in_channels, emb_size, dropout)
+        self.head_alpha = CancerComboPredictionHead(in_channels, emb_size, dropout)
 
         # Initialize final prediction layer of alpha head so bounded alpha initially equals 1.0.
         # alpha = 1.0 is the chosen initial reference value for the model's alpha parameter.
