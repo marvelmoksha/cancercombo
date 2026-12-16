@@ -67,8 +67,8 @@ We compared five models on 50,545 dose-response matrices from 865 held-out drug 
 
 | Model | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
 | --- | ---: | ---: | ---: |
-| CancerCombo | **7.8296** | **0.9508** | 0.7847 |
-| comboFM | 8.5135 | 0.9414 | **0.7995** |
+| CancerCombo | **7.8296** | **0.9508** | **0.7847** |
+| comboFM | 8.5135 | 0.9414 | 0.7709 |
 | comboLTR | 10.4938 | 0.9097 | 0.7486 |
 | comboKR | 11.0119 | 0.9028 | 0.7255 |
 | DeepSynBa | 14.5632 | 0.8169 | 0.7075 |
