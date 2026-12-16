@@ -56,3 +56,7 @@ RMSE measures prediction error in percentage points of the normalized response. 
 Use CancerCombo to prioritize drug pairs and concentration ranges for experimental follow-up. The model limits the predicted response to 100%, so it cannot capture values above the untreated control.
 
 **For preclinical research only.** Cell-line predictions cannot establish patient benefit, safety or clinical dosing.
+
+## NSC ID Lookup
+
+Use the [NCI-ALMANAC compound list](https://wiki.nci.nih.gov/spaces/NCIDTPdata/pages/338237347/NCI-ALMANAC?preview=/338237347/347474318/ComboCompoundNames_small.txt) to find the NSC ID for each drug before running CancerCombo.
