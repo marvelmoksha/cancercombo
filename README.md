@@ -28,7 +28,6 @@ A successful `POST /score` request returns a JSON object. The main result is `pr
 
 | Field | Description |
 | --- | --- |
-| `message`, `reqId` | Inference status and request identifier |
 | `nsc_a`, `nsc_b` | NSC IDs for Drugs A and B |
 | `drug_a_name`, `drug_b_name` | Compound names |
 | `drug_a_smiles`, `drug_b_smiles` | Molecular structures in SMILES notation |
