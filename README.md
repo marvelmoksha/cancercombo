@@ -47,7 +47,7 @@ CancerCombo was evaluated on 50,545 dose-response matrices from 865 drug pairs h
 
 | Test set | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
 | --- | ---: | ---: | ---: |
-| Drug pairs (S1) | 7.8296 | 0.9508 | 0.7847 |
+| New Drug Combinations | 7.8296 | 0.9508 | 0.7847 |
 
 RMSE measures prediction error in percentage points of the normalized response. Pearson r measures linear association, while Spearman ρ measures agreement in rank order.
 
