@@ -1,0 +1,5 @@
+# Preserve exact raw bytes for provenance-hashed GEX store
+src/assets/features/NCI-60_landmark_gex.csv -text
+
+# Keep shell scripts LF for Linux/Docker
+*.sh text eol=lf
