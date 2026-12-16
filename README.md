@@ -61,11 +61,16 @@ To interpret an interior cell, compare it with the first entry in its row and th
 
 ## Model Performance
 
-CancerCombo was evaluated on 50,545 dose-response matrices from 865 drug pairs held out during training. Both drugs in each pair appeared in training with other partners.
+In Scenario 1 (S1), all four models were evaluated on 50,545 dose-response matrices from 865 drug pairs held out during training. Both drugs in each pair appeared in training with other partners.
 
-| Test set | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
+| Model | RMSE ↓ | Pearson r ↑ | Spearman ρ ↑ |
 | --- | ---: | ---: | ---: |
-| New Drug Combinations | 7.8296 | 0.9508 | 0.7847 |
+| CancerCombo | **7.8296** | **0.9508** | 0.7847 |
+| comboFM V2 | 8.5135 | 0.9414 | **0.7995** |
+| comboLTR | 10.4938 | 0.9097 | 0.7486 |
+| comboKR 2.0 | 11.0119 | 0.9028 | 0.7255 |
+
+Bold values indicate the best result for each metric.
 
 RMSE measures prediction error in percentage points of the normalized response. Pearson r measures linear association, while Spearman ρ measures agreement in rank order.
 
