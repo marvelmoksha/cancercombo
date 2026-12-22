@@ -1,7 +1,7 @@
 name: SMILES checkpoint validation
 on:
   push:
-    branches: [test/smiles-checkpoint-validation, test/numpy-1.26.4-validation]
+    branches: [test/inference-cleanup-validation]
 permissions:
   contents: read
 jobs:
