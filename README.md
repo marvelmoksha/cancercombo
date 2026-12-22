@@ -114,6 +114,8 @@ Use CancerCombo to prioritize drug pairs and concentration ranges for experiment
 
 For optional legacy NSC-based inference, use the [NCI-ALMANAC compound list](https://wiki.nci.nih.gov/spaces/NCIDTPdata/pages/338237347/NCI-ALMANAC?preview=/338237347/347474318/ComboCompoundNames_small.txt) to find the NSC ID for a known drug.
 
-## SMILES regression tests
+## Reproducible inference environment
 
-Run `python -m unittest discover -s tests` with inference dependencies installed. To compare the SMILES path against the original predictor using the real bundled checkpoint, run `CANCERCOMBO_TEST_CHECKPOINT=1 python -m unittest discover -s tests` after ensuring all checkpoint and feature assets are present.
+Use Python 3.12 with the pinned dependencies in `requirements.txt` or create the environment with `conda env create -f environment.yaml`. RDKit 2025.9.4 and NumPy 1.26.4 are required to reproduce the original molecular descriptor values. In the full-model reproducibility audit, NumPy 2.x produced different BertzCT values; NumPy 1.26.4 reproduced all 200 descriptors and 1,024-bit Morgan fingerprints for the 95 active compounds exactly. Do not bypass the descriptor schema or refit the checkpoint's scalers.
+
+The inference repository includes the S1 checkpoint only. The full-model audit verified S1, S2 and S3 with the same dependency combination. The real-checkpoint regression suite is maintained on the dedicated validation branch; see [GitHub Actions](https://github.com/marvelmoksha/cancercombo/actions) for results. No retraining is required for this dependency correction.

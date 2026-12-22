@@ -3,14 +3,14 @@ channels:
   - conda-forge
   - defaults
 dependencies:
-  - python=3.13
+  - python=3.12
   - pip
   - pip:
       - torch
       - rdkit==2025.9.4
-      - numpy
-      - pandas
-      - scipy
+      - numpy==1.26.4
+      - pandas==2.2.3
+      - scipy==1.14.1
       - openpyxl
       - pyyaml
       - threadpoolctl

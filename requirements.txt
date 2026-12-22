@@ -5,9 +5,10 @@ torch
 rdkit==2025.9.4
 
 # Scientific Computing & Data Lookup
-numpy
-pandas
-scipy
+# These versions reproduce the stored RDKit 2025.9.4 descriptors.
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.14.1
 openpyxl
 pyyaml
 threadpoolctl
