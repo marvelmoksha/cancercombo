@@ -1,0 +1,28 @@
+name: SMILES checkpoint validation
+on:
+  push:
+    branches: [test/smiles-checkpoint-validation]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CANCERCOMBO_TEST_CHECKPOINT: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r requirements.txt
+      - name: Record immutable model assets
+        run: sha256sum src/checkpoints/scenario1/cancercombo_best.ckpt src/checkpoints/scenario1/descriptor_scaler_s1.npz src/assets/drug_target_embeddings_2048.xlsx src/assets/drug_pathway_embeddings.xlsx src/assets/features/NCI-60_landmark_gex.csv > /tmp/model-assets.sha256
+      - name: Run checkpoint regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Verify model assets unchanged
+        run: sha256sum --check /tmp/model-assets.sha256
