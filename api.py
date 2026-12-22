@@ -47,7 +47,7 @@ def score() -> Response:
 
         clean_req_id = validate_req_id(form_data.get("reqId"))
 
-        required_fields = ("reqId", "nsc_a", "nsc_b", "cell_line")
+        required_fields = ("reqId", "cell_line")
         missing_fields = [
             field
             for field in required_fields
@@ -55,6 +55,13 @@ def score() -> Response:
         ]
         if missing_fields:
             raise ValueError(f"Missing required fields in form data: {', '.join(missing_fields)}")
+
+        for side in ("a", "b"):
+            if not any(
+                form_data.get(key) is not None and str(form_data.get(key)).strip()
+                for key in (f"smiles_{side}", f"nsc_{side}")
+            ):
+                raise ValueError(f"Provide 'smiles_{side}' (or legacy 'nsc_{side}').")
 
         staged_input_path = os.path.join(UPLOAD_FOLDER, f"{clean_req_id}-input.json")
         with open(staged_input_path, "w", encoding="utf-8") as f:

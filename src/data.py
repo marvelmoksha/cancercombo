@@ -19,9 +19,9 @@ SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from dataset import normalize_clean_nsc
 from gene_schema import get_authoritative_gene_names
 from predictor import EXPRESSION_CONVENTION, SynergyPredictor, known_cell_expression
+from smiles_inference import load_smiles_biology, resolve_biology, resolve_drug
 
 UPLOAD_FOLDER = os.path.join(SRC_DIR, "data", "input")
 CHECKPOINT_DIR = os.path.join(SRC_DIR, "checkpoints", "scenario1")
@@ -132,20 +132,6 @@ def _parse_numeric_vector(raw_val: Any, field_name: str) -> np.ndarray:
     return arr
 
 
-def _resolve_nsc_and_smiles(
-    predictor: SynergyPredictor, raw_nsc: Any, field_name: str
-) -> Tuple[str, str]:
-    if raw_nsc is None or not str(raw_nsc).strip():
-        raise ValueError(f"Missing required field '{field_name}' in form data.")
-    clean_nsc = normalize_clean_nsc(str(raw_nsc))
-    if not clean_nsc or clean_nsc not in predictor.nsc_to_smiles_map:
-        raise ValueError(
-            f"Unknown {field_name}={raw_nsc!r} (normalized: {clean_nsc!r}). "
-            "Provide a valid NCI-ALMANAC NSC ID."
-        )
-    return clean_nsc, predictor.nsc_to_smiles_map[clean_nsc][1]
-
-
 def _load_nsc_doses() -> Dict[str, np.ndarray]:
     """Load per-NSC modal experimental dose schedules (in uM) from src/assets/nsc_doses.json."""
     global _NSC_DOSES_CACHE
@@ -164,7 +150,7 @@ def _load_nsc_doses() -> Dict[str, np.ndarray]:
 
 
 def _resolve_doses(
-    payload: Dict[str, Any], nsc_a: str, nsc_b: str
+    payload: Dict[str, Any], nsc_a: Optional[str], nsc_b: Optional[str]
 ) -> Tuple[np.ndarray, np.ndarray, str]:
     raw_da = payload.get("doses_a")
     raw_db = payload.get("doses_b")
@@ -174,6 +160,11 @@ def _resolve_doses(
     has_db = raw_db is not None and (not isinstance(raw_db, str) or bool(raw_db.strip()))
 
     if not has_da and not has_db:
+        if nsc_a is None or nsc_b is None:
+            raise ValueError(
+                "For drugs without a known NSC dose schedule, supply both 'doses_a' "
+                "and 'doses_b' with 'doses_unit' ('uM' or 'M')."
+            )
         nsc_doses = _load_nsc_doses()
         da = nsc_doses.get(nsc_a, DEFAULT_DOSES_A).copy()
         db = nsc_doses.get(nsc_b, DEFAULT_DOSES_B).copy()
@@ -218,8 +209,17 @@ def run_cancercombo_inference(
     cell_line = cell_line_raw.strip()
 
     predictor = get_predictor(device=payload.get("device"))
-    nsc_a, smiles_a = _resolve_nsc_and_smiles(predictor, payload.get("nsc_a"), "nsc_a")
-    nsc_b, smiles_b = _resolve_nsc_and_smiles(predictor, payload.get("nsc_b"), "nsc_b")
+    drug_a = resolve_drug(predictor, payload.get("smiles_a"), payload.get("nsc_a"), "Drug A")
+    drug_b = resolve_drug(predictor, payload.get("smiles_b"), payload.get("nsc_b"), "Drug B")
+    nsc_a, smiles_a = drug_a.nsc, drug_a.smiles
+    nsc_b, smiles_b = drug_b.nsc, drug_b.smiles
+    if smiles_a == smiles_b:
+        raise ValueError("Provide two distinct drug structures.")
+
+    external_path = os.environ.get("CANCERCOMBO_SMILES_BIOLOGY_PATH")
+    external = load_smiles_biology(os.path.abspath(external_path)) if external_path else {}
+    bio_a, metadata_a = resolve_biology(predictor, drug_a, external, "a")
+    bio_b, metadata_b = resolve_biology(predictor, drug_b, external, "b")
 
     if predictor.cell_gex_dict is None:
         raise FileNotFoundError(f"NCI-60 cell-line expression table not found at '{GEX_PATH}'.")
@@ -227,10 +227,6 @@ def run_cancercombo_inference(
     doses_a, doses_b, doses_unit = _resolve_doses(payload, nsc_a, nsc_b)
 
     with _PREDICT_LOCK:
-        _, resolved_name_a, resolved_name_b = predictor.order_pair_like_training(
-            nsc_a=nsc_a,
-            nsc_b=nsc_b,
-        )
         res = predictor.predict(
             smiles_a=smiles_a,
             smiles_b=smiles_b,
@@ -240,6 +236,10 @@ def run_cancercombo_inference(
             doses_unit=doses_unit,
             nsc_a=nsc_a,
             nsc_b=nsc_b,
+            drug_name_a=drug_a.name,
+            drug_name_b=drug_b.name,
+            **bio_a,
+            **bio_b,
             cell_line_gene_names=get_authoritative_gene_names(),
             cell_line_expression_convention=EXPRESSION_CONVENTION,
         )
@@ -250,8 +250,9 @@ def run_cancercombo_inference(
         "reqId": clean_req_id,
         "nsc_a": nsc_a,
         "nsc_b": nsc_b,
-        "drug_a_name": resolved_name_a,
-        "drug_b_name": resolved_name_b,
+        "drug_a_name": drug_a.name,
+        "drug_b_name": drug_b.name,
+        "biological_features": {"drug_a": metadata_a, "drug_b": metadata_b},
         "drug_a_smiles": smiles_a,
         "drug_b_smiles": smiles_b,
         "cell_line": cell_line,

@@ -14,13 +14,39 @@ CancerCombo predicts how a cancer cell line responds to two anticancer drugs acr
 
 ## Input Format
 
-Select two distinct drugs by their NSC identifiers and choose a supported cell line.
+Provide the two compounds as SMILES and select a supported cell line. No NSC ID is required.
 
-| Input | What to enter | Example |
-| --- | --- | --- |
-| Drug A | First compound’s NSC ID | `118218` |
-| Drug B | Second compound’s NSC ID | `673596` |
-| Cell line | Cell-line identifier | `MCF7` |
+| Input | What to enter |
+| --- | --- |
+| `smiles_a` | Molecular SMILES for Drug A |
+| `smiles_b` | Molecular SMILES for Drug B |
+| `cell_line` | Supported NCI-60 cell-line identifier (e.g. `MCF7`) |
+| `doses_a`, `doses_b` | Concentration arrays, required for a compound with no matched NSC identity |
+| `doses_unit` | `uM` or `M`, required with custom concentrations |
+
+Example JSON for `POST /score` (illustrative external structures and concentrations; not clinical doses):
+
+```json
+{
+  "reqId": "smiles-example",
+  "smiles_a": "CC(=O)OC1=CC=CC=C1C(=O)O",
+  "smiles_b": "Cn1c(=O)c2c(ncn2C)n(C)c1=O",
+  "cell_line": "MCF7",
+  "doses_a": [0, 0.1, 1, 10],
+  "doses_b": [0, 0.1, 1, 10],
+  "doses_unit": "uM"
+}
+```
+
+Legacy `nsc_a` and `nsc_b` requests remain supported. An optional NSC must match the supplied SMILES exactly after stereochemistry-preserving canonicalization. Existing per-NSC dose schedules remain available for matched compounds.
+
+### Biological feature lookup for external datasets
+
+Chemical features are generated from the input SMILES using the existing checkpoint-associated preprocessing and scaler. Exact canonical SMILES matches retain the bundled NSC-keyed DTI and pathway features. For other compounds, the deployment can provide a JSON file via the environment variable `CANCERCOMBO_SMILES_BIOLOGY_PATH`. Its keys are SMILES; each value is an object with optional `dti` (2048 finite values) and `pathway` (16 finite values) arrays. For example, a compound with missing biology can be represented as `{"CCO": {}}`.
+
+Embeddings must be generated using the same feature definitions and representation space as training; dimensions alone do not guarantee compatibility. Pathway values must be supplied **before** the checkpoint pathway scaler is applied. Existing stored biology takes precedence; absent modalities are masked independently with zero placeholders and availability 0. No similar compound's features are substituted. Restart the service after changing the configured JSON file.
+
+The existing checkpoint and architecture are unchanged. The model can return predictions with missing biological features, but accuracy for genuinely external compounds or other feature availability patterns has not been established by this interface change. Cell-line expression is still restricted to the bundled NCI-60 expression schema and supported cell lines.
 
 ## Output Format
 
@@ -28,9 +54,10 @@ A successful `POST /score` request returns a JSON object. The main result is `pr
 
 | Field | Description |
 | --- | --- |
-| `nsc_a`, `nsc_b` | NSC IDs for Drugs A and B |
-| `drug_a_name`, `drug_b_name` | Compound names |
+| `nsc_a`, `nsc_b` | Matched NSC IDs, or null for external compounds |
+| `drug_a_name`, `drug_b_name` | Known compound names, or deterministic SMILES labels |
 | `drug_a_smiles`, `drug_b_smiles` | Molecular structures in SMILES notation |
+| `biological_features` | Per-drug DTI/pathway availability and source: nsc_store, smiles_store, or missing |
 | `cell_line` | Selected cancer cell line |
 | `doses_a`, `doses_b` | Concentrations for Drug A (rows) and Drug B (columns) |
 | `doses_unit` | Concentration unit for both drugs, either `uM` (micromolar) or `M` (molar) |
@@ -42,7 +69,7 @@ If inference fails, the API returns `message` and `error` fields describing the 
 
 ## Inference Instructions
 
-1. Enter the two NSC IDs and check that each matches the intended compound.
+1. Enter the two SMILES strings and verify the intended structures. Include explicit concentrations and units for external compounds.
 2. Select the cell line and choose **Run Model**.
 3. Read the concentration labels on both axes. Drug A varies down the rows and Drug B varies across the columns.
 
@@ -85,4 +112,8 @@ Use CancerCombo to prioritize drug pairs and concentration ranges for experiment
 
 ## NSC ID Lookup
 
-Use the [NCI-ALMANAC compound list](https://wiki.nci.nih.gov/spaces/NCIDTPdata/pages/338237347/NCI-ALMANAC?preview=/338237347/347474318/ComboCompoundNames_small.txt) to find the NSC ID for each drug before running CancerCombo.
+For optional legacy NSC-based inference, use the [NCI-ALMANAC compound list](https://wiki.nci.nih.gov/spaces/NCIDTPdata/pages/338237347/NCI-ALMANAC?preview=/338237347/347474318/ComboCompoundNames_small.txt) to find the NSC ID for a known drug.
+
+## SMILES regression tests
+
+Run `python -m unittest discover -s tests` with inference dependencies installed. To compare the SMILES path against the original predictor using the real bundled checkpoint, run `CANCERCOMBO_TEST_CHECKPOINT=1 python -m unittest discover -s tests` after ensuring all checkpoint and feature assets are present.
