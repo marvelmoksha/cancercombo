@@ -1,1 +1,12 @@
-__pycache__
+# Keep source, checkpoint, scaler and feature assets in the deployment image.
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ipynb_checkpoints
+**/*.log
+.coverage
+tests
+src/data/input
