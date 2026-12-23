@@ -21,24 +21,25 @@ Provide the two compounds as SMILES and select a supported cell line. No NSC ID 
 | `smiles_a` | Molecular SMILES for Drug A |
 | `smiles_b` | Molecular SMILES for Drug B |
 | `cell_line` | Supported NCI-60 cell-line identifier (e.g. `MCF7`) |
-| `doses_a`, `doses_b` | Concentration arrays, required for a compound with no matched NSC identity |
-| `doses_unit` | `uM` or `M`, required with custom concentrations |
 
-Example JSON for `POST /score` (illustrative external structures and concentrations; not clinical doses):
+Example JSON for `POST /score` (illustrative external structures; for research only):
 
 ```json
 {
   "reqId": "smiles-example",
   "smiles_a": "CC(=O)OC1=CC=CC=C1C(=O)O",
   "smiles_b": "Cn1c(=O)c2c(ncn2C)n(C)c1=O",
-  "cell_line": "MCF7",
-  "doses_a": [0, 0.1, 1, 10],
-  "doses_b": [0, 0.1, 1, 10],
-  "doses_unit": "uM"
+  "cell_line": "MCF7"
 }
 ```
 
-Legacy `nsc_a` and `nsc_b` requests remain supported. An optional NSC must match the supplied SMILES exactly after stereochemistry-preserving canonicalization. Existing per-NSC dose schedules remain available for matched compounds.
+Legacy `nsc_a` and `nsc_b` requests remain supported. An optional NSC must match the supplied SMILES exactly after stereochemistry-preserving canonicalization. 
+
+### Automatic concentration selection
+
+Each drug independently uses its stored per-NSC modal experimental concentration schedule when an exact identity has a schedule in `src/assets/nsc_doses.json`. Otherwise, the existing fixed fallback grid is used: Drug A `[0, 0.1, 1, 10]` and Drug B `[0, 0.2, 2, 20]`, in micromolar (`uM`). These defaults are illustrative research concentrations, not validated drug-specific or clinical doses. They depend on the requested A/B position. The API returns each selected grid and its source (`stored` or `default`). A stored modal schedule is not necessarily the exact concentrations used for a specific pair or cell-line experiment.
+
+Do not submit `doses_a`, `doses_b` or `doses_unit` to `/score`; those fields are now rejected. Internal predictor and benchmark interfaces continue to accept the actual experimental concentrations.
 
 ### Biological feature lookup for external datasets
 
@@ -60,7 +61,8 @@ A successful `POST /score` request returns a JSON object. The main result is `pr
 | `biological_features` | Per-drug DTI/pathway availability and source: nsc_store, smiles_store, or missing |
 | `cell_line` | Selected cancer cell line |
 | `doses_a`, `doses_b` | Concentrations for Drug A (rows) and Drug B (columns) |
-| `doses_unit` | Concentration unit for both drugs, either `uM` (micromolar) or `M` (molar) |
+| `doses_unit` | Concentration unit for both drugs, `uM` (micromolar) |
+| `dose_source_a`, `dose_source_b` | Concentration provenance for each drug: `stored` or `default` |
 | `predicted_dose_response_matrix` | Nested arrays of normalized cellular responses, expressed as percentages of the untreated control |
 
 For example, `predicted_dose_response_matrix[1][2]` gives the response at the second concentration of Drug A and the third concentration of Drug B.
@@ -69,7 +71,7 @@ If inference fails, the API returns `message` and `error` fields describing the 
 
 ## Inference Instructions
 
-1. Enter the two SMILES strings and verify the intended structures. Include explicit concentrations and units for external compounds.
+1. Enter the two SMILES strings and verify the intended structures. Concentrations are selected automatically.
 2. Select the cell line and choose **Run Model**.
 3. Read the concentration labels on both axes. Drug A varies down the rows and Drug B varies across the columns.
 
@@ -118,4 +120,4 @@ For optional legacy NSC-based inference, use the [NCI-ALMANAC compound list](htt
 
 Use Python 3.12 with the pinned dependencies in `requirements.txt` or create the environment with `conda env create -f environment.yaml`. RDKit 2025.9.4 and NumPy 1.26.4 are required to reproduce the original molecular descriptor values. In the full-model reproducibility audit, NumPy 2.x produced different BertzCT values; NumPy 1.26.4 reproduced all 200 descriptors and 1,024-bit Morgan fingerprints for the 95 active compounds exactly. Do not bypass the descriptor schema or refit the checkpoint's scalers.
 
-The inference repository includes the S1 checkpoint only. The full-model audit verified S1, S2 and S3 with the same dependency combination. The real-checkpoint regression suite is maintained on the dedicated validation branch; see [GitHub Actions](https://github.com/marvelmoksha/cancercombo/actions) for results. No retraining is required for this dependency correction.
+The inference repository includes the S1 checkpoint only. The full-model audit verified S1, S2 and S3 with the same dependency combination. The real-checkpoint regression suite is maintained on the dedicated validation branch; see [GitHub Actions](https://github.com/marvelmoksha/cancercombo/actions) for results. No retraining is required for the dependency correction or automatic concentration selection. Benchmark results refer to the original experimental concentrations, not the fallback grids.
