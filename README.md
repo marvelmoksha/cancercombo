@@ -21,6 +21,8 @@ Provide the two compounds as SMILES and select a supported cell line. No NSC ID 
 | `smiles_a` | Molecular SMILES for Drug A |
 | `smiles_b` | Molecular SMILES for Drug B |
 | `cell_line` | Supported NCI-60 cell-line identifier (e.g. `MCF7`) |
+| `doses_a`, `doses_b` (optional) | Manual concentration grids, exactly four finite nonnegative numbers per supplied drug |
+| `doses_unit` (required with a manual grid) | `uM` (micromolar) or `M` (molar) |
 
 Example JSON for `POST /score` (illustrative external structures; for research only):
 
@@ -35,11 +37,11 @@ Example JSON for `POST /score` (illustrative external structures; for research o
 
 Legacy `nsc_a` and `nsc_b` requests remain supported. An optional NSC must match the supplied SMILES exactly after stereochemistry-preserving canonicalization. 
 
-### Automatic concentration selection
+### Optional manual or automatic concentration selection
 
-Each drug independently uses its stored per-NSC modal experimental concentration schedule when an exact identity has a schedule in `src/assets/nsc_doses.json`. Otherwise, the existing fixed fallback grid is used: Drug A `[0, 0.1, 1, 10]` and Drug B `[0, 0.2, 2, 20]`, in micromolar (`uM`). These defaults are illustrative research concentrations, not validated drug-specific or clinical doses. They depend on the requested A/B position. The API returns each selected grid and its source (`stored` or `default`). A stored modal schedule is not necessarily the exact concentrations used for a specific pair or cell-line experiment.
+If a manual grid is provided, it takes precedence for that drug. Otherwise, each drug independently uses its stored per-NSC modal experimental concentration schedule when an exact identity has a schedule in `src/assets/nsc_doses.json`. Otherwise, the existing fixed fallback grid is used: Drug A `[0, 0.1, 1, 10]` and Drug B `[0, 0.2, 2, 20]`, in micromolar (`uM`). These defaults are illustrative research concentrations, not validated drug-specific or clinical doses. They depend on the requested A/B position. The API returns each selected grid and its source (`manual`, `stored` or `default`). A stored modal schedule is not necessarily the exact concentrations used for a specific pair or cell-line experiment.
 
-Do not submit `doses_a`, `doses_b` or `doses_unit` to `/score`; those fields are now rejected. Internal predictor and benchmark interfaces continue to accept the actual experimental concentrations.
+For example, add `"doses_a": [0, 0.1, 1, 10]` and `"doses_unit": "uM"` to the JSON request to override Drug A only. Add `doses_b` to override both drugs. Form requests can also use comma-separated values. Omitted, null or blank grids use automatic selection independently. The common unit applies to both returned grids; stored/default values are converted from micromolar if `M` is requested. Without a supplied unit, automatic inference uses `uM`. Invalid manual grids are rejected rather than silently replaced. Internal predictor and benchmark interfaces continue to accept the actual experimental concentrations.
 
 ### Biological feature lookup for external datasets
 
@@ -61,8 +63,8 @@ A successful `POST /score` request returns a JSON object. The main result is `pr
 | `biological_features` | Per-drug DTI/pathway availability and source: nsc_store, smiles_store, or missing |
 | `cell_line` | Selected cancer cell line |
 | `doses_a`, `doses_b` | Concentrations for Drug A (rows) and Drug B (columns) |
-| `doses_unit` | Concentration unit for both drugs, `uM` (micromolar) |
-| `dose_source_a`, `dose_source_b` | Concentration provenance for each drug: `stored` or `default` |
+| `doses_unit` | Concentration unit for both drugs, `uM` (micromolar) or `M` (molar) |
+| `dose_source_a`, `dose_source_b` | Concentration provenance for each drug: `manual`, `stored` or `default` |
 | `predicted_dose_response_matrix` | Nested arrays of normalized cellular responses, expressed as percentages of the untreated control |
 
 For example, `predicted_dose_response_matrix[1][2]` gives the response at the second concentration of Drug A and the third concentration of Drug B.
@@ -71,13 +73,13 @@ If inference fails, the API returns `message` and `error` fields describing the 
 
 ## Inference Instructions
 
-1. Enter the two SMILES strings and verify the intended structures. Concentrations are selected automatically.
+1. Enter the two SMILES strings and verify the intended structures. Optionally enter manual concentration grids; otherwise concentrations are selected automatically.
 2. Select the cell line and choose **Run Model**.
 3. Read the concentration labels on both axes. Drug A varies down the rows and Drug B varies across the columns.
 
 ## Reading the Dose-Response Matrix
 
-Each entry shows the **normalized cellular response** predicted for a given concentration pair. The untreated control defines the 100% reference. A value of **40** indicates a predicted response equal to 40% of the untreated control, equivalent to a 60% reduction.
+Each entry shows the **normalized cellular response** predicted for a given concentration pair. The following layout assumes both grids start with zero and the remaining concentrations are positive; always read the returned axis labels for manual grids. The untreated control defines the 100% reference. A value of **40** indicates a predicted response equal to 40% of the untreated control, equivalent to a 60% reduction.
 
 | Matrix position | What it represents |
 | --- | --- |

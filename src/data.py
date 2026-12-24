@@ -108,33 +108,73 @@ def _load_nsc_doses() -> Dict[str, np.ndarray]:
         return _NSC_DOSES_CACHE
 
 
-def _reject_explicit_doses(payload: Dict[str, Any]) -> None:
-    """The public inference interface selects concentrations automatically."""
-    forbidden = sorted({"doses_a", "doses_b", "doses_unit"}.intersection(payload))
-    if forbidden:
-        raise ValueError(
-            "Concentrations are selected automatically from stored schedules or defaults. "
-            f"Remove these request fields: {', '.join(forbidden)}."
-        )
+def _manual_value(raw: Any) -> bool:
+    return raw is not None and not (isinstance(raw, str) and not raw.strip())
+
+
+def _parse_manual_doses(raw: Any, field: str, unit: str) -> np.ndarray:
+    """Validate an explicitly supplied four-concentration grid."""
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if raw.startswith("["):
+            try:
+                raw = json.loads(raw)
+            except ValueError as exc:
+                raise ValueError(f"{field} must be a JSON array or comma-separated values.") from exc
+        else:
+            raw = [part.strip() for part in raw.split(",")]
+    if not isinstance(raw, (list, tuple, np.ndarray)) or len(raw) != 4:
+        raise ValueError(f"{field} must contain exactly four concentrations.")
+    if any(isinstance(v, (bool, np.bool_, list, tuple, dict, np.ndarray)) or v is None for v in raw):
+        raise ValueError(f"{field} must contain four numeric concentrations.")
+    try:
+        values = np.asarray(raw, dtype=np.float64)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{field} must contain four numeric concentrations.") from exc
+    if values.shape != (4,) or not np.isfinite(values).all() or np.any(values < 0):
+        raise ValueError(f"{field} must contain four finite, nonnegative concentrations.")
+    with np.errstate(over="ignore", invalid="ignore"):
+        values = values.astype(np.float32)
+        internal = values * np.float32(1e6) if unit == "M" else values
+    if not np.isfinite(internal).all():
+        raise ValueError(f"{field} contains concentrations outside the supported numeric range.")
+    return values
 
 
 def _resolve_doses(
-    nsc_a: Optional[str], nsc_b: Optional[str]
+    nsc_a: Optional[str], nsc_b: Optional[str], *,
+    doses_a: Any = None, doses_b: Any = None, doses_unit: Optional[str] = None,
 ) -> Tuple[np.ndarray, np.ndarray, str, str, str]:
-    """Resolve each drug independently; stored modal schedules are in uM."""
-    schedules = _load_nsc_doses()
+    """Per drug: manual grid, then stored schedule, then position-specific default."""
+    manual_a, manual_b = _manual_value(doses_a), _manual_value(doses_b)
+    unit = doses_unit.strip() if isinstance(doses_unit, str) else doses_unit
+    if unit is None or unit == "":
+        if manual_a or manual_b:
+            raise ValueError("doses_unit must be 'uM' or 'M' when manual concentrations are supplied.")
+        unit = "uM"
+    if unit not in ("uM", "M"):
+        raise ValueError("doses_unit must be 'uM' or 'M'.")
+    parsed_a = _parse_manual_doses(doses_a, "doses_a", unit) if manual_a else None
+    parsed_b = _parse_manual_doses(doses_b, "doses_b", unit) if manual_b else None
+    schedules = _load_nsc_doses() if not (manual_a and manual_b) else {}
 
-    def select(nsc: Optional[str], default: np.ndarray) -> Tuple[np.ndarray, str]:
+    def select(nsc: Optional[str], default: np.ndarray, manual: Optional[np.ndarray]) -> Tuple[np.ndarray, str]:
+        if manual is not None:
+            return manual, "manual"
         stored = schedules.get(nsc) if nsc is not None else None
         if stored is None:
-            return default.copy(), "default"
-        if stored.shape != (4,) or not np.isfinite(stored).all() or np.any(stored < 0):
-            raise RuntimeError(f"Invalid stored dose schedule for NSC {nsc}.")
-        return stored.copy(), "stored"
+            values, source = default.copy(), "default"
+        else:
+            if stored.shape != (4,) or not np.isfinite(stored).all() or np.any(stored < 0):
+                raise RuntimeError(f"Invalid stored dose schedule for NSC {nsc}.")
+            values, source = stored.copy(), "stored"
+        if unit == "M":
+            values = (values.astype(np.float64) / 1e6).astype(np.float32)
+        return values, source
 
-    da, source_a = select(nsc_a, DEFAULT_DOSES_A)
-    db, source_b = select(nsc_b, DEFAULT_DOSES_B)
-    return da, db, DEFAULT_DOSES_UNIT, source_a, source_b
+    da, source_a = select(nsc_a, DEFAULT_DOSES_A, parsed_a)
+    db, source_b = select(nsc_b, DEFAULT_DOSES_B, parsed_b)
+    return da, db, unit, source_a, source_b
 
 
 def run_cancercombo_inference(
@@ -154,8 +194,6 @@ def run_cancercombo_inference(
 
     with open(input_json_path, "r", encoding="utf-8") as f:
         payload: Dict[str, Any] = json.load(f)
-
-    _reject_explicit_doses(payload)
 
     cell_line_raw = payload.get("cell_line")
     if not isinstance(cell_line_raw, str) or not cell_line_raw.strip():
@@ -178,7 +216,10 @@ def run_cancercombo_inference(
     if predictor.cell_gex_dict is None:
         raise FileNotFoundError(f"NCI-60 cell-line expression table not found at '{GEX_PATH}'.")
     cell_expr = known_cell_expression(cell_line, predictor.cell_gex_dict)
-    doses_a, doses_b, doses_unit, dose_source_a, dose_source_b = _resolve_doses(nsc_a, nsc_b)
+    doses_a, doses_b, doses_unit, dose_source_a, dose_source_b = _resolve_doses(
+        nsc_a, nsc_b, doses_a=payload.get("doses_a"), doses_b=payload.get("doses_b"),
+        doses_unit=payload.get("doses_unit"),
+    )
 
     with _PREDICT_LOCK:
         res = predictor.predict(
